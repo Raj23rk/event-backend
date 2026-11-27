@@ -54,6 +54,12 @@ export class InternshipsService {
       process.env.RAZORPAY_KEY_SECRET ||
       '';
 
+    if (!keyId || !keySecret) {
+      throw new BadRequestException(
+        'Razorpay credentials are not configured on the server. Please set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.',
+      );
+    }
+
     this.razorpay = new Razorpay({
       key_id: keyId,
       key_secret: keySecret,
@@ -62,12 +68,14 @@ export class InternshipsService {
     return this.razorpay;
   }
 
-  private getResend(): Resend {
+  private getResend(): Resend | null {
     if (this.resend) return this.resend;
 
-    const apiKey =
-      process.env.RESEND_API_KEY ||
-      '';
+    const apiKey = process.env.RESEND_API_KEY || '';
+    if (!apiKey) {
+      console.warn('RESEND_API_KEY is not configured on the server.');
+      return null;
+    }
 
     this.resend = new Resend(apiKey);
     console.log('Resend email client initialized');
@@ -75,11 +83,30 @@ export class InternshipsService {
   }
 
   private initRazorpay() {
-    this.getRazorpay();
+    const keyId = process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID;
+    const keySecret = process.env.RAZORPAY_KEY_SECRET;
+    if (keyId && keySecret) {
+      try {
+        this.getRazorpay();
+      } catch (err: any) {
+        console.warn('Razorpay pre-init warning:', err.message);
+      }
+    } else {
+      console.log('Razorpay keys not configured; will initialize on demand when keys are provided.');
+    }
   }
 
   private initResend() {
-    this.getResend();
+    const apiKey = process.env.RESEND_API_KEY;
+    if (apiKey) {
+      try {
+        this.getResend();
+      } catch (err: any) {
+        console.warn('Resend pre-init warning:', err.message);
+      }
+    } else {
+      console.log('Resend API key not configured; email sending via Resend will be disabled.');
+    }
   }
 
   async createBooking(dto: CreateInternshipBookingDto): Promise<InternshipBooking> {
