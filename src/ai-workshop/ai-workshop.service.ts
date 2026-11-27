@@ -1,4 +1,5 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import Razorpay from 'razorpay';
@@ -22,14 +23,22 @@ export class AiWorkshopService {
   constructor(
     @InjectModel(AiWorkshopRegistration.name)
     private readonly registrationModel: Model<AiWorkshopRegistrationDocument>,
+    @Optional() private readonly configService?: ConfigService,
   ) {}
 
   private getRazorpay(): Razorpay {
     if (this.razorpay) return this.razorpay;
-    const keyId = process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID;
-    const keySecret = process.env.RAZORPAY_KEY_SECRET;
+    const keyId =
+      this.configService?.get<string>('RAZORPAY_KEY_ID') ||
+      process.env.RAZORPAY_KEY_ID ||
+      process.env.VITE_RAZORPAY_KEY_ID;
+    const keySecret =
+      this.configService?.get<string>('RAZORPAY_KEY_SECRET') ||
+      process.env.RAZORPAY_KEY_SECRET;
     if (!keyId || !keySecret) {
-      throw new BadRequestException('Razorpay credentials are not configured on the server.');
+      throw new BadRequestException(
+        'Razorpay credentials are not configured on the server. Please add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET to Environment Variables in Render Dashboard.',
+      );
     }
     this.razorpay = new Razorpay({ key_id: keyId, key_secret: keySecret });
     return this.razorpay;
