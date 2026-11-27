@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
+import * as path from 'path';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { StudentsModule } from './students/students.module';
@@ -8,12 +9,17 @@ import { QuestionsModule } from './questions/questions.module';
 import { AssessmentModule } from './assessment/assessment.module';
 import { ReportsModule } from './reports/reports.module';
 import { InternshipsModule } from './internships/internships.module';
+import { AiWorkshopModule } from './ai-workshop/ai-workshop.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      envFilePath: '.env',
+      envFilePath: [
+        path.resolve(__dirname, '../.env'),
+        path.resolve(process.cwd(), '.env'),
+        path.resolve(process.cwd(), 'event-backend/.env'),
+      ],
     }),
     MongooseModule.forRootAsync({
       imports: [ConfigModule],
@@ -35,6 +41,7 @@ import { InternshipsModule } from './internships/internships.module';
     AssessmentModule,
     ReportsModule,
     InternshipsModule,
+    AiWorkshopModule,
   ],
   controllers: [AppController],
   providers: [AppService],

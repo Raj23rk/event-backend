@@ -43,28 +43,43 @@ export class InternshipsService {
     }
   }
 
+  private getRazorpay(): Razorpay {
+    if (this.razorpay) return this.razorpay;
+
+    const keyId =
+      process.env.RAZORPAY_KEY_ID ||
+      process.env.VITE_RAZORPAY_KEY_ID ||
+      '';
+    const keySecret =
+      process.env.RAZORPAY_KEY_SECRET ||
+      '';
+
+    this.razorpay = new Razorpay({
+      key_id: keyId,
+      key_secret: keySecret,
+    });
+    console.log(`Razorpay gateway initialized with Key: ${keyId}`);
+    return this.razorpay;
+  }
+
+  private getResend(): Resend {
+    if (this.resend) return this.resend;
+
+    const apiKey =
+      process.env.RESEND_API_KEY ||
+      '';
+
+    this.resend = new Resend(apiKey);
+    console.log('Resend email client initialized');
+    return this.resend;
+  }
+
   private initRazorpay() {
-    const keyId = process.env.RAZORPAY_KEY_ID;
-    const keySecret = process.env.RAZORPAY_KEY_SECRET;
-    if (keyId && keySecret) {
-      this.razorpay = new Razorpay({
-        key_id: keyId,
-        key_secret: keySecret,
-      });
-      console.log(`Razorpay gateway initialized with Key: ${keyId}`);
-    } else {
-      console.warn('Razorpay credentials not found in environment');
-    }
+    this.getRazorpay();
   }
 
   private initResend() {
-    const apiKey = process.env.RESEND_API_KEY;
-    if (apiKey) {
-      this.resend = new Resend(apiKey);
-      console.log('Resend email client initialized');
-    } else {
-      console.warn('RESEND_API_KEY not found in environment');
-    }
+    this.getResend();
   }
 
   async createBooking(dto: CreateInternshipBookingDto): Promise<InternshipBooking> {
@@ -136,14 +151,16 @@ export class InternshipsService {
       throw new NotFoundException(`Booking ID ${bookingId} not found.`);
     }
 
-    if (!this.razorpay) {
-      throw new BadRequestException('Razorpay payment gateway is not initialized on the server.');
-    }
+    const rzp = this.getRazorpay();
+    const keyId =
+      process.env.RAZORPAY_KEY_ID ||
+      process.env.VITE_RAZORPAY_KEY_ID ||
+      '';
 
     const amountPaise = (booking.prebookingAmount || 1000) * 100;
 
     try {
-      const order = await this.razorpay.orders.create({
+      const order = await rzp.orders.create({
         amount: amountPaise,
         currency: 'INR',
         receipt: booking.bookingId,
@@ -164,7 +181,7 @@ export class InternshipsService {
         orderId: order.id,
         amount: order.amount,
         currency: order.currency,
-        keyId: process.env.RAZORPAY_KEY_ID,
+        keyId: process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID || '',
         bookingId: booking.bookingId,
         studentName: booking.studentName,
         email: booking.email,
@@ -324,11 +341,12 @@ export class InternshipsService {
     receiptHtml: string,
   ): Promise<{ status: string }> {
     // 1. Prioritize Resend API (as requested by user)
-    if (this.resend) {
+    const resend = this.getResend();
+    if (resend) {
       const fromAddress = process.env.MAIL_FROM || 'WeGrow B School <noreply@wegrowbschool.in>';
       try {
         console.log(`[RESEND] Sending payment receipt to ${toEmail} from ${fromAddress}...`);
-        const { data, error } = await this.resend.emails.send({
+        const { data, error } = await resend.emails.send({
           from: fromAddress,
           to: [toEmail],
           subject: `Payment Receipt: ₹1,000 Internship Pre-Booking Confirmed [${bookingId}]`,
@@ -340,7 +358,7 @@ export class InternshipsService {
           // If custom domain is not yet verified in Resend, try Resend onboarding domain as safe fallback
           if (fromAddress !== 'WeGrow Skill Campus <onboarding@resend.dev>') {
             console.log('[RESEND] Retrying with onboarding@resend.dev fallback...');
-            const fallback = await this.resend.emails.send({
+            const fallback = await resend.emails.send({
               from: 'WeGrow Skill Campus <onboarding@resend.dev>',
               to: [toEmail],
               subject: `Payment Receipt: ₹1,000 Internship Pre-Booking Confirmed [${bookingId}]`,
